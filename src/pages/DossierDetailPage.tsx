@@ -1,10 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useActivityLogger } from '../contexts/ActivityLoggerContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { supabase } from '../lib/supabase';
-import { Dossier, DossierStatus } from '../lib/types';
+import {
+  Dossier,
+  DossierStatus,
+  ExpertiseReport,
+  QuestionnaireData,
+  QuestionnaireAudio,
+  QuestionnairePhoto,
+} from '../lib/types';
 import { ArrowLeft, FileText, Image, Mic, Upload, ClipboardList, CreditCard as Edit2, Save, X, Trash2, AlertTriangle, Ship } from 'lucide-react';
 import { VesselQuestionnaire } from '../components/VesselQuestionnaire';
 import { DocumentsTab } from '../components/DocumentsTab';
@@ -40,12 +47,12 @@ export function DossierDetailPage() {
   const [activeTab, setActiveTab] = useState<'info' | 'documents' | 'questionnaire' | 'photos' | 'audio' | 'report'>('info');
   const [selectedDivision, setSelectedDivision] = useState<VesselDivision | null>(null);
   const [selectedQuestionnaireType, setSelectedQuestionnaireType] = useState<VesselQuestionnaireType | null>(null);
-  const [questionnaireData, setQuestionnaireData] = useState<any>(null);
+  const [questionnaireData, setQuestionnaireData] = useState<QuestionnaireData | null>(null);
   const [isSavingQuestionnaire, setIsSavingQuestionnaire] = useState(false);
-  const [photos, setPhotos] = useState<any[]>([]);
-  const [audioRecordings, setAudioRecordings] = useState<any[]>([]);
+  const [photos, setPhotos] = useState<QuestionnairePhoto[]>([]);
+  const [audioRecordings, setAudioRecordings] = useState<QuestionnaireAudio[]>([]);
   const [loadingMedia, setLoadingMedia] = useState(false);
-  const [existingReport, setExistingReport] = useState<any>(null);
+  const [existingReport, setExistingReport] = useState<ExpertiseReport | null>(null);
   const [loadingReport, setLoadingReport] = useState(false);
 
   const [editForm, setEditForm] = useState({
@@ -62,23 +69,7 @@ export function DossierDetailPage() {
     status: 'draft' as DossierStatus,
   });
 
-  useEffect(() => {
-    if (user && id) {
-      loadDossier();
-    }
-  }, [user, id]);
-
-  useEffect(() => {
-    if (activeTab === 'photos') {
-      loadPhotos();
-    } else if (activeTab === 'audio') {
-      loadAudioRecordings();
-    } else if (activeTab === 'report') {
-      loadExistingReport();
-    }
-  }, [activeTab, id]);
-
-  const loadPhotos = async () => {
+  const loadPhotos = useCallback(async () => {
     setLoadingMedia(true);
     try {
       const { data, error } = await supabase
@@ -105,9 +96,9 @@ export function DossierDetailPage() {
     } finally {
       setLoadingMedia(false);
     }
-  };
+  }, [id, showToast]);
 
-  const loadExistingReport = async () => {
+  const loadExistingReport = useCallback(async () => {
     setLoadingReport(true);
     try {
       const { data, error } = await supabase
@@ -124,9 +115,9 @@ export function DossierDetailPage() {
     } finally {
       setLoadingReport(false);
     }
-  };
+  }, [id, user, showToast]);
 
-  const loadAudioRecordings = async () => {
+  const loadAudioRecordings = useCallback(async () => {
     setLoadingMedia(true);
     try {
       const { data, error } = await supabase
@@ -153,9 +144,9 @@ export function DossierDetailPage() {
     } finally {
       setLoadingMedia(false);
     }
-  };
+  }, [id, showToast]);
 
-  const loadDossier = async () => {
+  const loadDossier = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('dossiers')
@@ -200,7 +191,23 @@ export function DossierDetailPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [id, user, showToast, logActivity, navigate]);
+
+  useEffect(() => {
+    if (user && id) {
+      loadDossier();
+    }
+  }, [user, id, loadDossier]);
+
+  useEffect(() => {
+    if (activeTab === 'photos') {
+      loadPhotos();
+    } else if (activeTab === 'audio') {
+      loadAudioRecordings();
+    } else if (activeTab === 'report') {
+      loadExistingReport();
+    }
+  }, [activeTab, loadPhotos, loadAudioRecordings, loadExistingReport]);
 
   const handleEdit = () => {
     setIsEditing(true);
@@ -882,7 +889,14 @@ export function DossierDetailPage() {
                   <VesselQuestionnaire
                     questionnaireType={selectedQuestionnaireType}
                     dossierId={id}
-                    onDataChange={setQuestionnaireData}
+                    onDataChange={(data) => {
+                      // Conversion clé numérique -> clé chaîne pour respecter QuestionnaireData.
+                      const next: QuestionnaireData = {};
+                      Object.keys(data).forEach((key) => {
+                        next[key] = data[Number(key)];
+                      });
+                      setQuestionnaireData(next);
+                    }}
                   />
                 </div>
               ) : (
@@ -912,16 +926,17 @@ export function DossierDetailPage() {
                 </div>
               ) : (
                 <>
-                  {(Object.entries(
-                    photos.reduce((acc, photo) => {
+                  {Object.entries(
+                    photos.reduce<Record<string, QuestionnairePhoto[]>>((acc, photo) => {
                       const questionId = photo.question_id;
                       if (!acc[questionId]) acc[questionId] = [];
                       acc[questionId].push(photo);
                       return acc;
-                    }, {} as Record<string, any[]>)
-                  ) as [string, any[]][]).map(([questionId, questionPhotos]) => {
+                    }, {})
+                  ).map(([questionId, questionPhotos]) => {
                     const downloadAllPhotos = async () => {
                       for (const photo of questionPhotos) {
+                        if (!photo.signed_url) continue;
                         try {
                           const response = await fetch(photo.signed_url);
                           const blob = await response.blob();
@@ -969,6 +984,7 @@ export function DossierDetailPage() {
                         {questionPhotos.map((photo) => {
                           const handleDownload = async (e: React.MouseEvent) => {
                             e.stopPropagation();
+                            if (!photo.signed_url) return;
                             try {
                               const response = await fetch(photo.signed_url);
                               const blob = await response.blob();

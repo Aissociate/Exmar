@@ -126,3 +126,121 @@ export interface Report {
   generated_at: string;
   finalized_at?: string;
 }
+
+export type ReportSectionName =
+  | 'expert_presentation'
+  | 'identification'
+  | 'contexte'
+  | 'constatations'
+  | 'analyse'
+  | 'estimation';
+
+export type ReportSections = Record<ReportSectionName, string>;
+
+export type EstimationMethod = 'cost_based' | 'market_based' | 'depreciation';
+
+export interface RepairCost {
+  item: string;
+  quantity: number;
+  unitCost: number;
+  total: number;
+}
+
+export interface EstimationData {
+  method: EstimationMethod;
+  baseValue: number;
+  depreciation: number;
+  repairCosts: RepairCost[];
+}
+
+export interface ExpertiseReport {
+  id: string;
+  dossier_id: string;
+  expert_id: string;
+  status?: string;
+  expert_presentation_section?: string | null;
+  identification_section?: string | null;
+  contexte_section?: string | null;
+  constatations_section?: string | null;
+  analyse_section?: string | null;
+  estimation_section?: string | null;
+  estimation_data?: Partial<EstimationData> | null;
+  navigation_history?: string | null;
+  owner_name?: string | null;
+  owner_address?: string | null;
+  requester_name?: string | null;
+  requester_address?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  dossier?: Dossier;
+}
+
+export type QuestionnaireAnswer =
+  | string
+  | number
+  | boolean
+  | string[]
+  | Record<string, unknown>
+  | null;
+
+export type QuestionnaireData = Record<string, QuestionnaireAnswer>;
+
+export interface QuestionnairePhoto {
+  id: string;
+  dossier_id: string;
+  question_id: string;
+  storage_path: string;
+  file_name: string;
+  file_size?: number;
+  caption?: string | null;
+  user_id?: string;
+  created_at: string;
+  /** URL signée générée côté client (bucket privé) */
+  signed_url?: string;
+}
+
+export interface QuestionnaireAudio {
+  id: string;
+  dossier_id: string;
+  question_id: string;
+  storage_path: string;
+  file_name: string;
+  file_size?: number;
+  duration: number;
+  transcription?: string | null;
+  transcription_status: TranscriptionStatus;
+  ai_analysis?: string | null;
+  ai_analysis_status?: string;
+  user_id?: string;
+  created_at: string;
+  /** URL signée générée côté client (bucket privé) */
+  signed_url?: string;
+}
+
+export interface ExpertProfile {
+  id?: string;
+  user_id: string;
+  full_name: string;
+  title: string;
+  address: string;
+  phone: string;
+  email: string;
+  registration_number?: string | null;
+  qualifications?: string | null;
+  language_preference?: string;
+}
+
+/** Ligne de la table `documents` (avec colonnes d'extraction IA) */
+export interface DossierDocument {
+  id: string;
+  dossier_id: string;
+  user_id: string;
+  file_name: string;
+  storage_path: string;
+  file_type?: string;
+  file_size?: number;
+  category?: DocumentCategory;
+  extracted_text?: string | null;
+  metadata?: ({ historical_context?: string | null } & Record<string, unknown>) | null;
+  created_at?: string;
+}

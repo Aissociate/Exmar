@@ -5,18 +5,88 @@ import { supabase, getAccessToken } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 
+/** Données du navire extraites par l'IA depuis un document */
+interface ExtractedVesselData {
+  vessel_name?: string | null;
+  vessel_type?: string | null;
+  imo_number?: string | null;
+  flag?: string | null;
+  year_built?: string | number | null;
+  owner?: string | null;
+  length?: string | number | null;
+  beam?: string | number | null;
+  gross_tonnage?: string | number | null;
+  historical_context?: string | null;
+  [key: string]: unknown;
+}
+
 interface UploadedDocument {
   file: File;
   status: 'pending' | 'processing' | 'success' | 'error';
-  extractedData?: any;
+  extractedData?: ExtractedVesselData;
   error?: string;
 }
 
 interface DocumentUploaderProps {
   dossierId?: string;
-  onDocumentsProcessed?: (extractedData: any[]) => void;
+  onDocumentsProcessed?: (extractedData: ExtractedVesselData[]) => void;
   onUploadComplete?: () => void;
-  onFileProcessed?: (file: File, extractedText: string | null, metadata: any) => void;
+  onFileProcessed?: (file: File, extractedText: string | null, metadata: ExtractedVesselData) => void;
+}
+
+async function extractTextFromFile(file: File): Promise<{ text?: string; imageData?: string; isImage: boolean }> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+
+    if (file.type.startsWith('image/')) {
+      reader.onload = (e) => {
+        const imageData = e.target?.result as string;
+        resolve({ imageData, isImage: true });
+      };
+      reader.onerror = () => {
+        reject(new Error('Failed to read image'));
+      };
+      reader.readAsDataURL(file);
+    } else if (file.type === 'application/pdf') {
+      reader.onload = async (e) => {
+        try {
+          const arrayBuffer = e.target?.result as ArrayBuffer;
+          const uint8Array = new Uint8Array(arrayBuffer);
+
+          // Load PDF.js dynamically from CDN
+          const pdfjsLib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.min.mjs');
+          pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs';
+
+          const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
+          let fullText = '';
+
+          for (let i = 1; i <= pdf.numPages; i++) {
+            const page = await pdf.getPage(i);
+            const textContent = await page.getTextContent();
+            const pageText = textContent.items.map((item) => item.str).join(' ');
+            fullText += pageText + '\n';
+          }
+
+          resolve({ text: fullText, isImage: false });
+        } catch (error) {
+          reject(new Error('Failed to parse PDF: ' + (error as Error).message));
+        }
+      };
+      reader.onerror = () => {
+        reject(new Error('Failed to read PDF file'));
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      reader.onload = (e) => {
+        const text = e.target?.result as string;
+        resolve({ text, isImage: false });
+      };
+      reader.onerror = () => {
+        reject(new Error('Failed to read file'));
+      };
+      reader.readAsText(file);
+    }
+  });
 }
 
 export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComplete, onFileProcessed }: DocumentUploaderProps) {
@@ -36,62 +106,7 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
     setIsDragging(false);
   }, []);
 
-  const extractTextFromFile = async (file: File): Promise<{ text?: string; imageData?: string; isImage: boolean }> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-
-      if (file.type.startsWith('image/')) {
-        reader.onload = (e) => {
-          const imageData = e.target?.result as string;
-          resolve({ imageData, isImage: true });
-        };
-        reader.onerror = () => {
-          reject(new Error('Failed to read image'));
-        };
-        reader.readAsDataURL(file);
-      } else if (file.type === 'application/pdf') {
-        reader.onload = async (e) => {
-          try {
-            const arrayBuffer = e.target?.result as ArrayBuffer;
-            const uint8Array = new Uint8Array(arrayBuffer);
-
-            // Load PDF.js dynamically from CDN
-            const pdfjsLib = await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.min.mjs');
-            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.0.379/build/pdf.worker.min.mjs';
-
-            const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
-            let fullText = '';
-
-            for (let i = 1; i <= pdf.numPages; i++) {
-              const page = await pdf.getPage(i);
-              const textContent = await page.getTextContent();
-              const pageText = textContent.items.map((item: any) => item.str).join(' ');
-              fullText += pageText + '\n';
-            }
-
-            resolve({ text: fullText, isImage: false });
-          } catch (error) {
-            reject(new Error('Failed to parse PDF: ' + (error as Error).message));
-          }
-        };
-        reader.onerror = () => {
-          reject(new Error('Failed to read PDF file'));
-        };
-        reader.readAsArrayBuffer(file);
-      } else {
-        reader.onload = (e) => {
-          const text = e.target?.result as string;
-          resolve({ text, isImage: false });
-        };
-        reader.onerror = () => {
-          reject(new Error('Failed to read file'));
-        };
-        reader.readAsText(file);
-      }
-    });
-  };
-
-  const processDocument = async (file: File, index: number) => {
+  const processDocument = useCallback(async (file: File, index: number) => {
     setDocuments((prev) =>
       prev.map((doc, i) => (i === index ? { ...doc, status: 'processing' } : doc))
     );
@@ -230,9 +245,12 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
       const allDocs = [...documents];
       allDocs[index] = { ...allDocs[index], status: 'success', extractedData: result.data };
 
-      const successfulDocs = allDocs.filter(d => d.status === 'success' && d.extractedData);
+      const successfulData = allDocs
+        .filter(d => d.status === 'success')
+        .map(d => d.extractedData)
+        .filter((data): data is ExtractedVesselData => Boolean(data));
       if (onDocumentsProcessed) {
-        onDocumentsProcessed(successfulDocs.map(d => d.extractedData));
+        onDocumentsProcessed(successfulData);
       }
 
     } catch (error) {
@@ -257,25 +275,9 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
         )
       );
     }
-  };
+  }, [documents, dossierId, user, logActivity, showToast, onDocumentsProcessed, onUploadComplete, onFileProcessed]);
 
-  const handleDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      setIsDragging(false);
-
-      const files = Array.from(e.dataTransfer.files);
-      handleFiles(files);
-    },
-    [documents]
-  );
-
-  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
-    handleFiles(files);
-  };
-
-  const handleFiles = (files: File[]) => {
+  const handleFiles = useCallback((files: File[]) => {
     const newDocs: UploadedDocument[] = files.map((file) => ({
       file,
       status: 'pending',
@@ -286,15 +288,34 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
     newDocs.forEach((doc, index) => {
       processDocument(doc.file, documents.length + index);
     });
+  }, [documents.length, processDocument]);
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDragging(false);
+
+      const files = Array.from(e.dataTransfer.files);
+      handleFiles(files);
+    },
+    [handleFiles]
+  );
+
+  const handleFileInput = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    handleFiles(files);
   };
 
   const removeDocument = (index: number) => {
     setDocuments((prev) => prev.filter((_, i) => i !== index));
 
     const remainingDocs = documents.filter((_, i) => i !== index);
-    const successfulDocs = remainingDocs.filter(d => d.status === 'success' && d.extractedData);
+    const successfulData = remainingDocs
+      .filter(d => d.status === 'success')
+      .map(d => d.extractedData)
+      .filter((data): data is ExtractedVesselData => Boolean(data));
     if (onDocumentsProcessed) {
-      onDocumentsProcessed(successfulDocs.map(d => d.extractedData));
+      onDocumentsProcessed(successfulData);
     }
   };
 
@@ -376,7 +397,7 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
                   <div className="mt-3 p-3 bg-white rounded border border-slate-200">
                     <p className="text-xs font-semibold text-slate-700 mb-2">Réponse de l'IA:</p>
                     <div className="text-xs text-slate-600 space-y-1">
-                      {Object.entries(doc.extractedData).filter(([_, value]) => value !== null && value !== undefined && value !== '').length === 0 ? (
+                      {Object.entries(doc.extractedData).filter(([, value]) => value !== null && value !== undefined && value !== '').length === 0 ? (
                         <div className="text-amber-600">Aucune donnée extraite - vérifiez le format du document</div>
                       ) : (
                         <>

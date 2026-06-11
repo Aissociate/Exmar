@@ -5,6 +5,7 @@ import { useNotification } from '../contexts/NotificationContext';
 import { useActivityLogger } from '../contexts/ActivityLoggerContext';
 import { supabase } from '../lib/supabase';
 import { DossierType } from '../lib/types';
+import { validateDossierForm } from '../lib/validation';
 import { ArrowLeft, Ship, Container, Clipboard, Save, FileText, Anchor } from 'lucide-react';
 import { DocumentUploader } from '../components/DocumentUploader';
 
@@ -22,10 +23,13 @@ const vesselTypes = [
   'other',
 ];
 
+/** Données extraites d'un document par l'IA (clés/valeurs libres). */
+type ExtractedDocumentData = Record<string, unknown>;
+
 interface UploadedDocumentData {
   file: File;
   extractedText: string | null;
-  metadata: any;
+  metadata: ExtractedDocumentData | null;
 }
 
 export function NewDossierPage() {
@@ -36,6 +40,7 @@ export function NewDossierPage() {
   const [loading, setLoading] = useState(false);
   const [historicalContext, setHistoricalContext] = useState<string>('');
   const [uploadedDocuments, setUploadedDocuments] = useState<UploadedDocumentData[]>([]);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const [formData, setFormData] = useState({
     type: 'vessel_evaluation' as DossierType,
@@ -51,7 +56,11 @@ export function NewDossierPage() {
     notes: '',
   });
 
-  const handleFileProcessed = (file: File, extractedText: string | null, metadata: any) => {
+  const handleFileProcessed = (
+    file: File,
+    extractedText: string | null,
+    metadata: ExtractedDocumentData | null
+  ) => {
     setUploadedDocuments(prev => {
       const updated = [...prev, { file, extractedText, metadata }];
       return updated;
@@ -64,7 +73,7 @@ export function NewDossierPage() {
     });
   };
 
-  const handleDocumentsProcessed = (extractedDataArray: any[]) => {
+  const handleDocumentsProcessed = (extractedDataArray: ExtractedDocumentData[]) => {
     if (extractedDataArray.length === 0) return;
 
     logActivity('extracted_data_received', 'info', {
@@ -75,17 +84,18 @@ export function NewDossierPage() {
       count: extractedDataArray.length,
     });
 
-    const mergedData: any = {};
+    const mergedData: Record<string, string> = {};
     const contexts: string[] = [];
 
     extractedDataArray.forEach((data) => {
-      Object.keys(data).forEach((key) => {
-        if (data[key] && data[key] !== 'null' && data[key] !== null) {
-          if (key === 'historical_context' && data[key]) {
-            contexts.push(data[key]);
-          } else if (!mergedData[key] || mergedData[key] === '') {
-            mergedData[key] = data[key];
-          }
+      Object.entries(data).forEach(([key, value]) => {
+        if (!value || value === 'null') return;
+        if (typeof value !== 'string' && typeof value !== 'number') return;
+        const textValue = String(value);
+        if (key === 'historical_context') {
+          contexts.push(textValue);
+        } else if (!mergedData[key]) {
+          mergedData[key] = textValue;
         }
       });
     });
@@ -207,6 +217,28 @@ export function NewDossierPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    const validationErrors = validateDossierForm({
+      vessel_name: formData.vessel_name,
+      imo_number: formData.imo_number,
+      incident_date: formData.incident_date,
+      inspection_date: formData.inspection_date,
+    });
+
+    if (validationErrors.length > 0) {
+      const errorsByField: Record<string, string> = {};
+      validationErrors.forEach((err) => {
+        errorsByField[err.field] = err.message;
+      });
+      setFieldErrors(errorsByField);
+      showToast('Veuillez corriger les champs en erreur avant de créer le dossier', 'error');
+      logActivity('dossier_validation_failed', 'warning', {
+        fields: validationErrors.map((err) => err.field),
+      });
+      return;
+    }
+
+    setFieldErrors({});
     setLoading(true);
 
     logActivity('dossier_creation_started', 'info', {
@@ -276,11 +308,27 @@ export function NewDossierPage() {
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) => {
+    const { name, value } = e.target;
     setFormData({
       ...formData,
-      [e.target.name]: e.target.value,
+      [name]: value,
     });
+    // L'erreur du champ disparaît dès que l'utilisateur le corrige.
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
   };
+
+  const inputClassName = (field: string) =>
+    `w-full px-4 py-2.5 border rounded-lg focus:ring-2 focus:border-transparent transition-all ${
+      fieldErrors[field]
+        ? 'border-red-500 focus:ring-red-500'
+        : 'border-slate-300 focus:ring-blue-500'
+    }`;
 
   return (
     <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
@@ -419,9 +467,12 @@ export function NewDossierPage() {
                 value={formData.vessel_name}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                className={inputClassName('vessel_name')}
                 placeholder="Ex: MV Atlantic Explorer"
               />
+              {fieldErrors.vessel_name && (
+                <p className="mt-1 text-sm text-red-600">{fieldErrors.vessel_name}</p>
+              )}
             </div>
 
             <div>
@@ -454,9 +505,12 @@ export function NewDossierPage() {
                 name="imo_number"
                 value={formData.imo_number}
                 onChange={handleChange}
-                className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                placeholder="Ex: IMO 1234567"
+                className={inputClassName('imo_number')}
+                placeholder="Ex: 9074729"
               />
+              {fieldErrors.imo_number && (
+                <p className="mt-1 text-sm text-red-600">{fieldErrors.imo_number}</p>
+              )}
             </div>
 
             <div>
@@ -530,8 +584,11 @@ export function NewDossierPage() {
                   name="incident_date"
                   value={formData.incident_date}
                   onChange={handleChange}
-                  className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                  className={inputClassName('incident_date')}
                 />
+                {fieldErrors.incident_date && (
+                  <p className="mt-1 text-sm text-red-600">{fieldErrors.incident_date}</p>
+                )}
               </div>
             )}
 
@@ -545,8 +602,11 @@ export function NewDossierPage() {
                 name="inspection_date"
                 value={formData.inspection_date}
                 onChange={handleChange}
-                className="w-full px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                className={inputClassName('inspection_date')}
               />
+              {fieldErrors.inspection_date && (
+                <p className="mt-1 text-sm text-red-600">{fieldErrors.inspection_date}</p>
+              )}
             </div>
           </div>
 

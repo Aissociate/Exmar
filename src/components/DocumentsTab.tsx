@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Upload, FileText, Download, Eye, Trash2, Loader2, FileCheck, AlertCircle } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { DocumentUploader } from './DocumentUploader';
 import { useNotification } from '../contexts/NotificationContext';
+import type { DossierDocument } from '../lib/types';
 
 interface Document {
   id: string;
@@ -13,7 +14,7 @@ interface Document {
   storage_path: string;
   extraction_status: 'pending' | 'processing' | 'completed' | 'failed';
   extracted_text: string | null;
-  metadata: any;
+  metadata: DossierDocument['metadata'];
   created_at: string;
 }
 
@@ -30,11 +31,7 @@ export function DocumentsTab({ dossierId }: DocumentsTabProps) {
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null);
   const [showExtract, setShowExtract] = useState(false);
 
-  useEffect(() => {
-    loadDocuments();
-  }, [dossierId]);
-
-  const loadDocuments = async () => {
+  const loadDocuments = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('documents')
@@ -50,7 +47,11 @@ export function DocumentsTab({ dossierId }: DocumentsTabProps) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [dossierId, user?.id, showToast]);
+
+  useEffect(() => {
+    loadDocuments();
+  }, [loadDocuments]);
 
   const handleDelete = (documentId: string) => {
     showConfirm('Supprimer ce document ?', async () => {

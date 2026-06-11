@@ -1,27 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { FileText, Eye, Download, Calendar, Ship, Loader2, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 import { exportToDocx } from '../lib/docxExporter';
+import { ExpertiseReport } from '../lib/types';
 
 export function ReportsPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast, showConfirm } = useNotification();
-  const [reports, setReports] = useState<any[]>([]);
+  const [reports, setReports] = useState<ExpertiseReport[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (user) {
-      loadReports();
-    }
-  }, [user]);
-
-  const loadReports = async () => {
+  const loadReports = useCallback(async () => {
     try {
       const { data: reportsData, error } = await supabase
         .from('expertise_reports')
@@ -43,9 +38,15 @@ export function ReportsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user, showToast]);
 
-  const getCompletionPercentage = (report: any) => {
+  useEffect(() => {
+    if (user) {
+      loadReports();
+    }
+  }, [user, loadReports]);
+
+  const getCompletionPercentage = (report: ExpertiseReport) => {
     const sections = [
       report.identification_section,
       report.contexte_section,
@@ -89,7 +90,7 @@ export function ReportsPage() {
     }, 'Supprimer le rapport');
   };
 
-  const handleDownloadReport = async (report: any) => {
+  const handleDownloadReport = async (report: ExpertiseReport) => {
     setDownloading(report.id);
     try {
       const sectionTitles = {
@@ -177,7 +178,11 @@ export function ReportsPage() {
                         </div>
                         <div className="flex items-center space-x-1">
                           <Calendar className="w-4 h-4" />
-                          <span>{new Date(report.created_at).toLocaleDateString('fr-FR')}</span>
+                          <span>
+                            {report.created_at
+                              ? new Date(report.created_at).toLocaleDateString('fr-FR')
+                              : '—'}
+                          </span>
                         </div>
                       </div>
                       {completion > 0 && completion < 100 && (

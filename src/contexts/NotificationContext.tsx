@@ -116,6 +116,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- pattern standard de hook de contexte
 export function useNotification() {
   const context = useContext(NotificationContext);
   if (!context) {
