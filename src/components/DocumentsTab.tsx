@@ -84,11 +84,15 @@ export function DocumentsTab({ dossierId }: DocumentsTabProps) {
 
   const handleDownload = async (doc: Document) => {
     try {
-      const { data } = supabase.storage
+      const { data, error } = await supabase.storage
         .from('documents')
-        .getPublicUrl(doc.storage_path);
+        .createSignedUrl(doc.storage_path, 3600);
 
-      window.open(data.publicUrl, '_blank');
+      if (error || !data?.signedUrl) {
+        throw error || new Error('URL non disponible');
+      }
+
+      window.open(data.signedUrl, '_blank');
     } catch {
       showToast('Erreur lors du téléchargement', 'error');
     }

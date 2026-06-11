@@ -21,3 +21,16 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     },
   },
 });
+
+/**
+ * Retourne le token d'accès de la session utilisateur courante,
+ * à utiliser comme Bearer token pour appeler les fonctions Edge.
+ * Lance une erreur si aucune session n'est active.
+ */
+export async function getAccessToken(): Promise<string> {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) {
+    throw new Error('Session expirée, veuillez vous reconnecter.');
+  }
+  return session.access_token;
+}

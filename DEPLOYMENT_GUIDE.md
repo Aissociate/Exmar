@@ -11,6 +11,37 @@ VITE_SUPABASE_URL=https://votre-projet.supabase.co
 VITE_SUPABASE_ANON_KEY=votre-clé-anonyme
 ```
 
+## Sécurité (configuration obligatoire)
+
+### Secrets des fonctions Edge (Supabase Dashboard → Edge Functions → Secrets)
+
+| Secret | Rôle |
+|---|---|
+| `OPENROUTER_API_KEY` | Génération de rapports et analyses IA |
+| `OPENAI_API_KEY` | Transcription audio (Whisper) |
+| `ALLOWED_ORIGINS` | Origines autorisées pour CORS, séparées par des virgules (ex: `https://mon-app.netlify.app`). **À configurer en production** — sans cette variable, les fonctions acceptent toutes les origines. |
+
+### Authentification
+
+- Les fonctions Edge (`extract-vessel-info`, `transcribe-audio`, `analyze-audio`,
+  `generate-report-section`) exigent désormais un **JWT utilisateur valide** :
+  un utilisateur doit être connecté pour les appeler.
+- L'auto-inscription a été retirée de l'application. **Créez les comptes experts
+  via le Dashboard Supabase** (Authentication → Users → Add user), avec un mot de
+  passe individuel fort par utilisateur.
+- La fonction `reset-all-passwords` a été supprimée (faille critique). Si elle est
+  encore déployée sur votre projet Supabase, **supprimez-la** :
+  `supabase functions delete reset-all-passwords`, puis réinitialisez les mots de
+  passe de tous les comptes.
+
+### Storage
+
+- Le bucket `questionnaire-media` est désormais **privé** (migration
+  `20260611090000_make_questionnaire_media_private.sql`). L'application utilise
+  des URLs signées ; aucune action requise après application des migrations.
+- Vérifiez que le bucket `documents` est lui aussi **privé** dans le Dashboard
+  (Storage → documents → Public bucket : désactivé).
+
 ### 2. Où Trouver Ces Valeurs
 
 1. Connectez-vous à [Supabase Dashboard](https://supabase.com/dashboard)

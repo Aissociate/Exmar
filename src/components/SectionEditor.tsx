@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DOMPurify from 'dompurify';
 import { Sparkles, Loader2, Eye, CreditCard as Edit2, Settings, Image } from 'lucide-react';
 
 interface SectionEditorProps {
@@ -214,7 +215,14 @@ export function SectionEditor({
             {content ? (
               <div
                 className="whitespace-pre-wrap"
-                dangerouslySetInnerHTML={{ __html: content }}
+                dangerouslySetInnerHTML={{
+                  // Contenu généré par l'IA (et éditable par l'utilisateur) :
+                  // assaini pour empêcher toute exécution de script (XSS).
+                  __html: DOMPurify.sanitize(content, {
+                    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'form'],
+                    FORBID_ATTR: ['onerror', 'onload', 'onclick'],
+                  }),
+                }}
               />
             ) : (
               <div className="text-center text-slate-400 py-20">

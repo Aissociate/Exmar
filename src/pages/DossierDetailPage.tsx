@@ -89,7 +89,17 @@ export function DossierDetailPage() {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setPhotos(data || []);
+
+      // Le bucket est privé : on génère des URLs signées pour l'affichage.
+      const photosWithUrls = await Promise.all(
+        (data || []).map(async (photo) => {
+          const { data: urlData } = await supabase.storage
+            .from('questionnaire-media')
+            .createSignedUrl(photo.storage_path, 3600);
+          return { ...photo, signed_url: urlData?.signedUrl || '' };
+        })
+      );
+      setPhotos(photosWithUrls);
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : 'Erreur lors du chargement des photos', 'error');
     } finally {
@@ -127,7 +137,17 @@ export function DossierDetailPage() {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setAudioRecordings(data || []);
+
+      // Le bucket est privé : on génère des URLs signées pour la lecture.
+      const recordingsWithUrls = await Promise.all(
+        (data || []).map(async (recording) => {
+          const { data: urlData } = await supabase.storage
+            .from('questionnaire-media')
+            .createSignedUrl(recording.storage_path, 3600);
+          return { ...recording, signed_url: urlData?.signedUrl || '' };
+        })
+      );
+      setAudioRecordings(recordingsWithUrls);
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : 'Erreur lors du chargement des enregistrements audio', 'error');
     } finally {
@@ -903,11 +923,7 @@ export function DossierDetailPage() {
                     const downloadAllPhotos = async () => {
                       for (const photo of questionPhotos) {
                         try {
-                          const { data } = supabase.storage
-                            .from('questionnaire-media')
-                            .getPublicUrl(photo.storage_path);
-
-                          const response = await fetch(data.publicUrl);
+                          const response = await fetch(photo.signed_url);
                           const blob = await response.blob();
                           const url = window.URL.createObjectURL(blob);
                           const a = document.createElement('a');
@@ -951,14 +967,10 @@ export function DossierDetailPage() {
                         </div>
                       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                         {questionPhotos.map((photo) => {
-                          const { data } = supabase.storage
-                            .from('questionnaire-media')
-                            .getPublicUrl(photo.storage_path);
-
                           const handleDownload = async (e: React.MouseEvent) => {
                             e.stopPropagation();
                             try {
-                              const response = await fetch(data.publicUrl);
+                              const response = await fetch(photo.signed_url);
                               const blob = await response.blob();
                               const url = window.URL.createObjectURL(blob);
                               const a = document.createElement('a');
@@ -976,10 +988,10 @@ export function DossierDetailPage() {
                           return (
                             <div key={photo.id} className="relative group aspect-square">
                               <img
-                                src={data.publicUrl}
+                                src={photo.signed_url}
                                 alt={photo.file_name}
                                 className="w-full h-full object-cover rounded-lg border border-slate-200 hover:shadow-lg transition-shadow cursor-pointer"
-                                onClick={() => window.open(data.publicUrl, '_blank')}
+                                onClick={() => window.open(photo.signed_url, '_blank')}
                               />
                               <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex flex-col justify-between p-3">
                                 <button
@@ -1065,11 +1077,7 @@ export function DossierDetailPage() {
                         <audio
                           controls
                           className="w-full"
-                          src={
-                            supabase.storage
-                              .from('questionnaire-media')
-                              .getPublicUrl(recording.storage_path).data.publicUrl
-                          }
+                          src={recording.signed_url}
                         />
                       </div>
                     </div>
