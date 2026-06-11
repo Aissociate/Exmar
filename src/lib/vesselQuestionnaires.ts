@@ -45,8 +45,8 @@ export const VESSEL_QUESTIONNAIRE_TYPES: Record<VesselQuestionnaireType, { label
 
 export function getQuestionnaireTypesByDivision(division: VesselDivision): VesselQuestionnaireType[] {
   return Object.entries(VESSEL_QUESTIONNAIRE_TYPES)
-    .filter(([_, config]) => config.division === division)
-    .map(([type, _]) => type as VesselQuestionnaireType);
+    .filter(([, config]) => config.division === division)
+    .map(([type]) => type as VesselQuestionnaireType);
 }
 
 export const QUESTIONNAIRES: Record<VesselQuestionnaireType, QuestionnaireSection[]> = {

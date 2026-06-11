@@ -21,7 +21,6 @@ interface SectionEditorProps {
 
 export function SectionEditor({
   title,
-  sectionName: _,
   content,
   onContentChange,
   onGenerate,

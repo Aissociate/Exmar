@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { CheckCircle, Circle, AlertCircle, HelpCircle, ChevronDown, ChevronUp } from 'lucide-react';
 import { QUESTIONNAIRES, VesselQuestionnaireType, QuestionnaireSection } from '../lib/vesselQuestionnaires';
 import { QuestionPhotoCapture } from './QuestionPhotoCapture';
@@ -58,15 +58,14 @@ export function VesselQuestionnaire({ questionnaireType, dossierId, onDataChange
 
   const sections = QUESTIONNAIRES[questionnaireType];
 
+  // Le parent passe souvent onDataChange en fonction inline : on la garde dans
+  // une ref pour ne pas relancer le chargement à chaque rendu du parent.
+  const onDataChangeRef = useRef(onDataChange);
   useEffect(() => {
-    if (dossierId) {
-      loadChecklistResponses();
-    } else {
-      setIsLoading(false);
-    }
-  }, [dossierId]);
+    onDataChangeRef.current = onDataChange;
+  });
 
-  const loadChecklistResponses = async () => {
+  const loadChecklistResponses = useCallback(async () => {
     if (!dossierId || !user) return;
 
     try {
@@ -87,14 +86,22 @@ export function VesselQuestionnaire({ questionnaireType, dossierId, onDataChange
           };
         });
         setQuestionnaireData(loadedData);
-        onDataChange?.(loadedData);
+        onDataChangeRef.current?.(loadedData);
       }
     } catch {
       showToast('Erreur lors du chargement du questionnaire', 'error');
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [dossierId, user, showToast]);
+
+  useEffect(() => {
+    if (dossierId) {
+      loadChecklistResponses();
+    } else {
+      setIsLoading(false);
+    }
+  }, [dossierId, loadChecklistResponses]);
 
   const updateItem = async (itemId: number, status: CheckStatus, comment: string = '') => {
     const newData = {

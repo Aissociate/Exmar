@@ -71,7 +71,7 @@ export function EstimationCalculator({ data, onChange }: EstimationCalculatorPro
         </label>
         <select
           value={data.method}
-          onChange={(e) => onChange({ ...data, method: e.target.value as any })}
+          onChange={(e) => onChange({ ...data, method: e.target.value as EstimationData['method'] })}
           className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
         >
           <option value="cost_based">Basée sur les coûts de réparation</option>

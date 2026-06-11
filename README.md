@@ -5,7 +5,7 @@ Application web professionnelle pour la gestion de rapports d'expertise maritime
 ## Fonctionnalités principales
 
 ### 1. Authentification sécurisée
-- Inscription et connexion par email/mot de passe
+- Connexion par email/mot de passe individuel (comptes créés par l'administrateur via le Dashboard Supabase)
 - Gestion des profils utilisateurs
 - Protection des routes
 
@@ -75,6 +75,23 @@ VITE_SUPABASE_ANON_KEY=votre_cle_anon_supabase
 npm install
 npm run dev
 ```
+
+## Développement
+
+```bash
+npm run dev          # Serveur de développement
+npm run build        # Build de production
+npm run lint         # ESLint
+npm run typecheck    # Vérification TypeScript
+npm test             # Tests unitaires (Vitest)
+npm run test:watch   # Tests en mode watch
+```
+
+Une CI GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) exécute
+lint, typecheck, tests et build sur chaque push/pull request.
+
+Voir [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) pour la configuration de production
+(secrets des fonctions Edge, CORS via `ALLOWED_ORIGINS`, création des comptes).
 
 ## Utilisation
 

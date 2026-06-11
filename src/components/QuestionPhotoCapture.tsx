@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Camera, X, Trash2, Loader2, Upload } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -27,25 +27,7 @@ export function QuestionPhotoCapture({ dossierId, questionId }: QuestionPhotoCap
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
-  useEffect(() => {
-    loadPhotos();
-    return () => {
-      if (stream) {
-        stream.getTracks().forEach(track => track.stop());
-      }
-    };
-  }, [dossierId, questionId]);
-
-  useEffect(() => {
-    if (showCamera && stream && videoRef.current) {
-      videoRef.current.srcObject = stream;
-      videoRef.current.play().catch((error: unknown) => {
-        showToast(error instanceof Error ? error.message : 'Erreur inconnue', 'error');
-      });
-    }
-  }, [showCamera, stream]);
-
-  const loadPhotos = async () => {
+  const loadPhotos = useCallback(async () => {
     if (!user) return;
 
     try {
@@ -79,7 +61,29 @@ export function QuestionPhotoCapture({ dossierId, questionId }: QuestionPhotoCap
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : 'Erreur inconnue', 'error');
     }
-  };
+  }, [dossierId, questionId, user, showToast]);
+
+  useEffect(() => {
+    loadPhotos();
+  }, [loadPhotos]);
+
+  // Arrête l'ancien flux caméra quand il change et à la destruction du composant.
+  useEffect(() => {
+    return () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [stream]);
+
+  useEffect(() => {
+    if (showCamera && stream && videoRef.current) {
+      videoRef.current.srcObject = stream;
+      videoRef.current.play().catch((error: unknown) => {
+        showToast(error instanceof Error ? error.message : 'Erreur inconnue', 'error');
+      });
+    }
+  }, [showCamera, stream, showToast]);
 
   const startCamera = async () => {
     try {

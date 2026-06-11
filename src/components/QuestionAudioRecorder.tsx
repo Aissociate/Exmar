@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { Mic, Square, Trash2, Loader2, Play, Pause, Sparkles, RefreshCw, CreditCard as Edit2, Check, X } from 'lucide-react';
 import { supabase, getAccessToken } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
@@ -41,15 +41,14 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  // Le parent passe souvent un callback inline : on le garde dans une ref
+  // pour ne pas relancer le chargement à chaque rendu du parent.
+  const onTranscriptionUpdateRef = useRef(onTranscriptionUpdate);
   useEffect(() => {
-    loadRecordings();
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (audioRef.current) audioRef.current.pause();
-    };
-  }, [dossierId, questionId]);
+    onTranscriptionUpdateRef.current = onTranscriptionUpdate;
+  }, [onTranscriptionUpdate]);
 
-  const loadRecordings = async () => {
+  const loadRecordings = useCallback(async () => {
     if (!user) return;
 
     try {
@@ -69,13 +68,21 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
         .map(r => r.transcription)
         .join('\n\n');
 
-      if (allTranscriptions && onTranscriptionUpdate) {
-        onTranscriptionUpdate(allTranscriptions);
+      if (allTranscriptions && onTranscriptionUpdateRef.current) {
+        onTranscriptionUpdateRef.current(allTranscriptions);
       }
     } catch (error: unknown) {
       showToast(error instanceof Error ? error.message : 'Erreur inconnue', 'error');
     }
-  };
+  }, [dossierId, questionId, user, showToast]);
+
+  useEffect(() => {
+    loadRecordings();
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+      if (audioRef.current) audioRef.current.pause();
+    };
+  }, [loadRecordings]);
 
   const startRecording = async () => {
     try {
@@ -246,7 +253,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
 
       await requestTranscription(audioId);
       await loadRecordings();
-    } catch (error: unknown) {
+    } catch {
       showToast('Erreur lors de la nouvelle tentative de transcription', 'error');
     } finally {
       setRetryingTranscriptionId(null);

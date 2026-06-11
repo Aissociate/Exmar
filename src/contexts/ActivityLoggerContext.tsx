@@ -6,9 +6,17 @@ export interface ActivityLog {
   action: string;
   entity_type?: string;
   entity_id?: string;
-  details?: any;
+  details?: Record<string, unknown>;
   level: 'info' | 'warning' | 'error' | 'success';
   created_at: string;
+}
+
+/** Format des logs console stockés dans localStorage. */
+interface StoredConsoleLog {
+  action: string;
+  level: ActivityLog['level'];
+  details?: Record<string, unknown>;
+  timestamp: string;
 }
 
 interface ActivityLoggerContextType {
@@ -16,7 +24,7 @@ interface ActivityLoggerContextType {
   logActivity: (
     action: string,
     level?: 'info' | 'warning' | 'error' | 'success',
-    details?: any,
+    details?: Record<string, unknown>,
     entityType?: string,
     entityId?: string
   ) => Promise<void>;
@@ -38,10 +46,10 @@ export function ActivityLoggerProvider({ children }: { children: React.ReactNode
       const consoleLogs = localStorage.getItem('console_logs');
       if (consoleLogs) {
         try {
-          const parsedLogs = JSON.parse(consoleLogs);
+          const parsedLogs: StoredConsoleLog[] = JSON.parse(consoleLogs);
           if (parsedLogs.length > 0) {
             setLogs((prev) => {
-              const newLogs = parsedLogs.map((log: any) => ({
+              const newLogs = parsedLogs.map((log) => ({
                 id: `console-${Date.now()}-${Math.random()}`,
                 user_id: undefined,
                 action: log.action,
@@ -66,7 +74,7 @@ export function ActivityLoggerProvider({ children }: { children: React.ReactNode
     async (
       action: string,
       level: 'info' | 'warning' | 'error' | 'success' = 'info',
-      details: any = {},
+      details: Record<string, unknown> = {},
       entityType?: string,
       entityId?: string
     ) => {
@@ -107,6 +115,7 @@ export function ActivityLoggerProvider({ children }: { children: React.ReactNode
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- pattern standard de hook de contexte
 export function useActivityLogger() {
   const context = useContext(ActivityLoggerContext);
   if (context === undefined) {

@@ -32,7 +32,7 @@ interface GenerateSectionRequest {
   historicalContext?: string;
   questionnaireAnswers?: Array<{
     question: string;
-    answer: any;
+    answer: unknown;
     photos?: string[];
   }>;
   photos?: Array<{
@@ -264,7 +264,7 @@ ${safeCustomPrompt}
         const questionPhotos = photos?.filter(p => p.checkpoint === qa.question) || [];
         if (questionPhotos.length > 0) {
           contextText += `\nPHOTOS FOR THIS QUESTION:\n`;
-          questionPhotos.forEach((photo, photoIndex) => {
+          questionPhotos.forEach((photo) => {
             const globalIndex = photos?.indexOf(photo) || 0;
             contextText += `  Photo ${globalIndex + 1}:\n`;
             contextText += `    URL: ${photo.url}\n`;

@@ -5,13 +5,13 @@ import {
   TextRun,
   HeadingLevel,
   AlignmentType,
-  UnderlineType,
   Table,
   TableRow,
   TableCell,
   WidthType,
   BorderStyle,
   ImageRun,
+  type IRunOptions,
 } from 'docx';
 import { saveAs } from 'file-saver';
 
@@ -25,7 +25,16 @@ interface ReportData {
   title?: string;
 }
 
-async function fetchImageAsBase64(url: string): Promise<{ data: ArrayBuffer; width: number; height: number }> {
+type DocxImageType = 'jpg' | 'png' | 'gif' | 'bmp';
+
+function getImageTypeFromMime(mimeType: string): DocxImageType {
+  if (mimeType.includes('jpeg') || mimeType.includes('jpg')) return 'jpg';
+  if (mimeType.includes('gif')) return 'gif';
+  if (mimeType.includes('bmp')) return 'bmp';
+  return 'png';
+}
+
+async function fetchImageAsBase64(url: string): Promise<{ data: ArrayBuffer; type: DocxImageType; width: number; height: number }> {
   try {
     const response = await fetch(url);
     const blob = await response.blob();
@@ -43,7 +52,7 @@ async function fetchImageAsBase64(url: string): Promise<{ data: ArrayBuffer; wid
           width = maxWidth;
         }
 
-        resolve({ data: arrayBuffer, width, height });
+        resolve({ data: arrayBuffer, type: getImageTypeFromMime(blob.type), width, height });
       };
       img.onerror = reject;
       img.src = URL.createObjectURL(blob);
@@ -110,14 +119,13 @@ function parseMarkdownLine(line: string): Paragraph[] {
     }
   } else if (line.match(/^>\s/)) {
     const text = line.replace(/^>\s/, '').trim();
-    const textRuns = parseInlineFormatting(text);
+    const textRuns = parseInlineFormatting(text, { italics: true });
 
     paragraphs.push(
       new Paragraph({
         children: textRuns,
         spacing: { before: 120, after: 120 },
         indent: { left: 720 },
-        italics: true,
       })
     );
   } else if (line.trim() === '---' || line.trim() === '***') {
@@ -150,7 +158,7 @@ function parseMarkdownLine(line: string): Paragraph[] {
   return paragraphs;
 }
 
-function parseInlineFormatting(text: string): TextRun[] {
+function parseInlineFormatting(text: string, baseOptions: Pick<IRunOptions, 'bold' | 'italics'> = {}): TextRun[] {
   const runs: TextRun[] = [];
   let currentPos = 0;
 
@@ -196,29 +204,29 @@ function parseInlineFormatting(text: string): TextRun[] {
 
   validMatches.forEach(match => {
     if (match.start > currentPos) {
-      runs.push(new TextRun({ text: text.substring(currentPos, match.start) }));
+      runs.push(new TextRun({ ...baseOptions, text: text.substring(currentPos, match.start) }));
     }
 
-    const runOptions: any = { text: match.text };
-    if (match.bold) runOptions.bold = true;
-    if (match.italics) runOptions.italics = true;
-    if (match.code) {
-      runOptions.font = 'Courier New';
-      runOptions.shading = { fill: 'E8E8E8' };
-    }
+    const runOptions: IRunOptions = {
+      ...baseOptions,
+      text: match.text,
+      ...(match.bold ? { bold: true } : {}),
+      ...(match.italics ? { italics: true } : {}),
+      ...(match.code ? { font: 'Courier New', shading: { fill: 'E8E8E8' } } : {}),
+    };
 
     runs.push(new TextRun(runOptions));
     currentPos = match.end;
   });
 
   if (currentPos < text.length) {
-    runs.push(new TextRun({ text: text.substring(currentPos) }));
+    runs.push(new TextRun({ ...baseOptions, text: text.substring(currentPos) }));
   }
 
-  return runs.length > 0 ? runs : [new TextRun({ text })];
+  return runs.length > 0 ? runs : [new TextRun({ ...baseOptions, text })];
 }
 
-async function parseMarkdownContent(content: string): Promise<(Paragraph | Table | ImageRun)[]> {
+async function parseMarkdownContent(content: string): Promise<(Paragraph | Table)[]> {
   const elements: (Paragraph | Table)[] = [];
   const lines = content.split('\n');
   let i = 0;
@@ -231,11 +239,12 @@ async function parseMarkdownContent(content: string): Promise<(Paragraph | Table
       if (match) {
         const [, url, alt] = match;
         try {
-          const { data, width, height } = await fetchImageAsBase64(url);
+          const { data, type, width, height } = await fetchImageAsBase64(url);
           elements.push(
             new Paragraph({
               children: [
                 new ImageRun({
+                  type,
                   data,
                   transformation: { width, height },
                 }),
@@ -245,7 +254,7 @@ async function parseMarkdownContent(content: string): Promise<(Paragraph | Table
             })
           );
 
-          let captionLine = lines[i + 1] || '';
+          const captionLine = lines[i + 1] || '';
           if (captionLine.match(/<p[^>]*>.*?Figure \d+:.*?<\/p>/i)) {
             const captionMatch = captionLine.match(/>([^<]+)</);
             if (captionMatch) {
@@ -278,11 +287,12 @@ async function parseMarkdownContent(content: string): Promise<(Paragraph | Table
       if (match) {
         const [, alt, url] = match;
         try {
-          const { data, width, height } = await fetchImageAsBase64(url);
+          const { data, type, width, height } = await fetchImageAsBase64(url);
           elements.push(
             new Paragraph({
               children: [
                 new ImageRun({
+                  type,
                   data,
                   transformation: { width, height },
                 }),
@@ -291,7 +301,7 @@ async function parseMarkdownContent(content: string): Promise<(Paragraph | Table
               spacing: { before: 200, after: 200 },
             })
           );
-        } catch (error) {
+        } catch {
           elements.push(
             new Paragraph({
               children: [new TextRun({ text: `[Image: ${alt || url}]`, italics: true })],
@@ -328,7 +338,7 @@ async function parseMarkdownContent(content: string): Promise<(Paragraph | Table
               children: headerRow.map(
                 cell =>
                   new TableCell({
-                    children: [new Paragraph({ text: cell.trim(), bold: true })],
+                    children: [new Paragraph({ children: [new TextRun({ text: cell.trim(), bold: true })] })],
                     shading: { fill: 'D9E2F3' },
                   })
               ),

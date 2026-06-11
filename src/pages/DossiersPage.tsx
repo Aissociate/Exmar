@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -14,13 +14,7 @@ export function DossiersPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
-  useEffect(() => {
-    if (user) {
-      loadDossiers();
-    }
-  }, [user]);
-
-  const loadDossiers = async () => {
+  const loadDossiers = useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('dossiers')
@@ -35,7 +29,13 @@ export function DossiersPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user, showToast]);
+
+  useEffect(() => {
+    if (user) {
+      loadDossiers();
+    }
+  }, [user, loadDossiers]);
 
   const filteredDossiers = dossiers.filter((dossier) => {
     const matchesSearch =

@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
 import { useAuth } from './AuthContext';
 import { supabase } from '../lib/supabase';
 import { translations, Language } from '../lib/translations';
@@ -15,13 +15,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [language, setLanguageState] = useState<Language>('fr');
 
-  useEffect(() => {
-    if (user) {
-      loadLanguagePreference();
-    }
-  }, [user]);
-
-  const loadLanguagePreference = async () => {
+  const loadLanguagePreference = useCallback(async () => {
     try {
       const { data } = await supabase
         .from('expert_profiles')
@@ -35,9 +29,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch (error) {
       console.error('Error loading language preference:', error);
     }
-  };
+  }, [user?.id]);
 
-  const setLanguage = async (lang: Language) => {
+  useEffect(() => {
+    if (user) {
+      loadLanguagePreference();
+    }
+  }, [user, loadLanguagePreference]);
+
+  const setLanguage = useCallback(async (lang: Language) => {
     setLanguageState(lang);
 
     if (user) {
@@ -62,19 +62,25 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
         console.error('Error saving language preference:', error);
       }
     }
-  };
+  }, [user]);
 
-  const t = (key: string): string => {
-    return translations[language][key as keyof typeof translations['fr']] || key;
-  };
+  const t = useCallback(
+    (key: string): string => {
+      return translations[language][key as keyof typeof translations['fr']] || key;
+    },
+    [language]
+  );
+
+  const value = useMemo(() => ({ language, setLanguage, t }), [language, setLanguage, t]);
 
   return (
-    <LanguageContext.Provider value={{ language, setLanguage, t }}>
+    <LanguageContext.Provider value={value}>
       {children}
     </LanguageContext.Provider>
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components -- pattern standard de hook de contexte
 export function useLanguage() {
   const context = useContext(LanguageContext);
   if (context === undefined) {
