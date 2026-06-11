@@ -1,28 +1,62 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { corsHeaders } from "../_shared/cors.ts";
+import { requireUser } from "../_shared/auth.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
-};
+const MAX_DOCUMENT_TEXT_LENGTH = 200_000;
+const MAX_IMAGE_DATA_LENGTH = 10_000_000;
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, {
       status: 200,
-      headers: corsHeaders,
+      headers: corsHeaders(req),
     });
+  }
+  if (req.method !== "POST") {
+    return new Response(
+      JSON.stringify({ error: "Method not allowed" }),
+      {
+        status: 405,
+        headers: { ...corsHeaders(req), "Content-Type": "application/json" },
+      }
+    );
   }
 
   try {
-    const { documentText, imageData, isImage, documentType } = await req.json();
+    const auth = await requireUser(req);
+    if (!auth) {
+      return new Response(
+        JSON.stringify({ error: "Unauthorized" }),
+        {
+          status: 401,
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
+        }
+      );
+    }
+
+    const { documentText, imageData, isImage } = await req.json();
+
+    if (
+      (documentText && typeof documentText !== "string") ||
+      (imageData && typeof imageData !== "string") ||
+      (documentText && documentText.length > MAX_DOCUMENT_TEXT_LENGTH) ||
+      (imageData && imageData.length > MAX_IMAGE_DATA_LENGTH)
+    ) {
+      return new Response(
+        JSON.stringify({ error: "Invalid or oversized payload" }),
+        {
+          status: 400,
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
+        }
+      );
+    }
 
     if (!documentText && !imageData) {
       return new Response(
         JSON.stringify({ error: "Document text or image data is required" }),
         {
           status: 400,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
         }
       );
     }
@@ -34,7 +68,7 @@ Deno.serve(async (req: Request) => {
         JSON.stringify({ error: "OpenRouter API key not configured in Supabase secrets" }),
         {
           status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
         }
       );
     }
@@ -92,7 +126,7 @@ Format JSON à retourner:
       : promptText;
 
     const requestBody = {
-      model: isImage ? "openai/gpt-4o-mini" : "openai/gpt-4o-mini",
+      model: "openai/gpt-4o-mini",
       messages: [
         {
           role: "system",
@@ -127,17 +161,13 @@ Format JSON à retourner:
     console.log("OpenRouter Response Status:", response.status);
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error("OpenRouter Error Response:", {
-        status: response.status,
-        statusText: response.statusText,
-        errorText,
-      });
+      // Ne pas renvoyer le corps d'erreur amont au client (fuite d'infos).
+      console.error("OpenRouter Error Response status:", response.status);
       return new Response(
         JSON.stringify({ error: "Failed to extract information from document" }),
         {
           status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
         }
       );
     }
@@ -151,14 +181,13 @@ Format JSON à retourner:
     });
 
     const extractedText = data.choices[0]?.message?.content;
-    console.log("Extracted Text from AI:", extractedText?.substring(0, 200) + "...");
 
     if (!extractedText) {
       return new Response(
         JSON.stringify({ error: "No response from AI" }),
         {
           status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
         }
       );
     }
@@ -185,18 +214,13 @@ Format JSON à retourner:
         }
       });
 
-      console.log("Successfully Parsed JSON:", extractedInfo);
-
     } catch (parseError) {
-      console.error("JSON Parse Error:", {
-        error: parseError.message,
-        extractedText,
-      });
+      console.error("JSON Parse Error:", parseError instanceof Error ? parseError.message : parseError);
       return new Response(
-        JSON.stringify({ error: "Failed to parse extracted information", raw: extractedText }),
+        JSON.stringify({ error: "Failed to parse extracted information" }),
         {
           status: 500,
-          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          headers: { ...corsHeaders(req), "Content-Type": "application/json" },
         }
       );
     }
@@ -204,16 +228,17 @@ Format JSON à retourner:
     return new Response(
       JSON.stringify({ success: true, data: extractedInfo }),
       {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...corsHeaders(req), "Content-Type": "application/json" },
       }
     );
   } catch (error) {
     console.error("Error in extract-vessel-info:", error);
+    const message = error instanceof Error ? error.message : "Internal server error";
     return new Response(
-      JSON.stringify({ error: error.message || "Internal server error" }),
+      JSON.stringify({ error: message }),
       {
         status: 500,
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        headers: { ...corsHeaders(req), "Content-Type": "application/json" },
       }
     );
   }

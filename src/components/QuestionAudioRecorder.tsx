@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { Mic, Square, Trash2, Loader2, Play, Pause, Sparkles, RefreshCw, CreditCard as Edit2, Check, X } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { supabase, getAccessToken } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 
@@ -191,7 +191,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
 
       if (dbError) throw dbError;
 
-      await requestTranscription(audioData.id, filePath);
+      await requestTranscription(audioData.id);
       await loadRecordings();
     } catch (error: unknown) {
       showToast(`Erreur lors de l'enregistrement: ${error instanceof Error ? error.message : 'Erreur inconnue'}`, 'error');
@@ -200,7 +200,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
     }
   };
 
-  const requestTranscription = async (audioId: string, storagePath: string) => {
+  const requestTranscription = async (audioId: string) => {
     try {
       await supabase
         .from('questionnaire_audio')
@@ -213,12 +213,11 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
       const response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+          'Authorization': `Bearer ${await getAccessToken()}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           audio_id: audioId,
-          storage_path: storagePath,
         }),
       });
 
@@ -235,7 +234,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
     }
   };
 
-  const retryTranscription = async (audioId: string, storagePath: string) => {
+  const retryTranscription = async (audioId: string) => {
     try {
       setRetryingTranscriptionId(audioId);
 
@@ -245,7 +244,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
         .eq('id', audioId)
         .eq('user_id', user?.id);
 
-      await requestTranscription(audioId, storagePath);
+      await requestTranscription(audioId);
       await loadRecordings();
     } catch (error: unknown) {
       showToast('Erreur lors de la nouvelle tentative de transcription', 'error');
@@ -269,7 +268,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
       const response = await fetch(apiUrl, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_ANON_KEY}`,
+          'Authorization': `Bearer ${await getAccessToken()}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
@@ -324,11 +323,16 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
         audioRef.current.pause();
       }
 
-      const { data } = supabase.storage
+      const { data, error } = await supabase.storage
         .from('questionnaire-media')
-        .getPublicUrl(recording.storage_path);
+        .createSignedUrl(recording.storage_path, 3600);
 
-      const audio = new Audio(data.publicUrl);
+      if (error || !data?.signedUrl) {
+        showToast("Impossible de lire l'enregistrement", 'error');
+        return;
+      }
+
+      const audio = new Audio(data.signedUrl);
       audioRef.current = audio;
 
       audio.onended = () => setPlayingId(null);
@@ -508,7 +512,7 @@ export function QuestionAudioRecorder({ dossierId, questionId, onTranscriptionUp
                       <p className="text-xs text-red-600">Échec de la transcription</p>
                       <button
                         type="button"
-                        onClick={() => retryTranscription(recording.id, recording.storage_path)}
+                        onClick={() => retryTranscription(recording.id)}
                         disabled={retryingTranscriptionId === recording.id}
                         className="inline-flex items-center space-x-1 px-2 py-0.5 text-xs text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded transition-colors disabled:opacity-50"
                         title="Réessayer la transcription"

@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import { Upload, File, X, Loader, CheckCircle, AlertCircle } from 'lucide-react';
 import { useActivityLogger } from '../contexts/ActivityLoggerContext';
-import { supabase } from '../lib/supabase';
+import { supabase, getAccessToken } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useNotification } from '../contexts/NotificationContext';
 
@@ -115,7 +115,6 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
       });
 
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-      const supabaseKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
 
       const requestBody = fileData.isImage
         ? {
@@ -137,7 +136,7 @@ export function DocumentUploader({ dossierId, onDocumentsProcessed, onUploadComp
       const response = await fetch(`${supabaseUrl}/functions/v1/extract-vessel-info`, {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${supabaseKey}`,
+          'Authorization': `Bearer ${await getAccessToken()}`,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(requestBody),
