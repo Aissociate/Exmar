@@ -5,16 +5,18 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BASE_PATH="${BASE_PATH:-/exmar/}"
-REF="${EXMAR_FRONT_REF:-main}"
+# Le correctif exmar.patch est écrit pour ce commit précis de l'amont.
+REF="${EXMAR_FRONT_REF:-cd22750}"
 : "${VITE_SUPABASE_URL:?VITE_SUPABASE_URL manquant}"
 : "${VITE_SUPABASE_ANON_KEY:?VITE_SUPABASE_ANON_KEY manquant}"
 
 WORK="$HERE/.work"; OUT="$HERE/out"
 rm -rf "$WORK" "$OUT"; mkdir -p "$OUT"
-git clone --depth 1 --branch "$REF" https://github.com/Aissociate/exmar_front "$WORK/src"
+git clone https://github.com/Aissociate/exmar_front "$WORK/src"
 cd "$WORK/src"
-# Le patch n'est appliqué que si l'amont ne gère pas encore BASE_PATH
-if ! grep -q "BASE_PATH" vite.config.ts; then git apply "$HERE/subpath.patch"; fi
+git checkout -q "$REF"
+# Sous-chemin /exmar/, schéma exmar, stockage et fonctions exmar-*, connexion par lien e-mail
+git apply "$HERE/exmar.patch"
 npm ci --no-audit --no-fund
 BASE_PATH="$BASE_PATH" npm run build
 
