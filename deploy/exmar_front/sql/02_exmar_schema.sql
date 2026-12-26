@@ -588,10 +588,8 @@ end $$;
 create policy profiles_select on exmar.profiles for select to authenticated
   using (id = auth.uid() or (select exmar.is_member()));
 create policy profiles_update_self on exmar.profiles for update to authenticated
-  using (id = auth.uid())
-  with check (id = auth.uid()
-              and approved = (select pr.approved from exmar.profiles pr where pr.id = auth.uid())
-              and role = (select pr.role from exmar.profiles pr where pr.id = auth.uid()));
+  using (id = auth.uid()) with check (id = auth.uid());
+-- (approbation et rôle protégés par le déclencheur de 03_exmar_profiles_fix.sql)
 create policy profiles_admin_all on exmar.profiles for all to authenticated
   using ((select exmar.is_admin())) with check ((select exmar.is_admin()));
 
