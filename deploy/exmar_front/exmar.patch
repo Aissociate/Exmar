@@ -4068,20 +4068,19 @@ index 5449d3c..d74bcec 100644
              upsert: false
 diff --git a/src/components/Badges.tsx b/src/components/Badges.tsx
 new file mode 100644
-index 0000000..6be2550
+index 0000000..532adab
 --- /dev/null
 +++ b/src/components/Badges.tsx
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,62 @@
 +import { Link } from 'react-router-dom';
 +
 +// Badges de la page d'accueil, dans l'ordre demandé par le client.
-+// Les badges Expert et IMDG ne sont publiés qu'après confirmation du client :
-+// passer `publie` à true une fois le libellé validé (Expert : Yannick Durand ;
-+// IMDG : libellé à arrêter après vérification du certificat).
++// Chaque badge n'est affiché que si `publie` vaut true. Badges Expert et IMDG
++// publiés après confirmation du client (décembre 2026).
 +const badges = [
 +  {
 +    id: 'expert',
-+    publie: false,
++    publie: true,
 +    picto: 'picto_balance',
 +    titre: "Expert près la Cour d'appel",
 +    sousTitre: 'de Saint-Denis de La Réunion',
@@ -4089,7 +4088,7 @@ index 0000000..6be2550
 +  },
 +  {
 +    id: 'imdg',
-+    publie: false,
++    publie: true,
 +    picto: 'picto_matiere-dangereuse',
 +    titre: 'IMDG Certified',
 +    sousTitre: 'Marchandises dangereuses par mer',
