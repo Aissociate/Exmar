@@ -8,8 +8,8 @@ services:
     container_name: exmar-web
     restart: unless-stopped
     environment:
-      ZIP_URL: https://raw.githubusercontent.com/aissociate/exmar/7aa13f965f7b4c478758a4fcc014ba3fe1867bee/deploy/exmar_front/dist/exmar.zip
-      ZIP_SHA256: c7a1d1aef1e0990788f770a991958510a9e5210918d7aaf47495435156475b78
+      ZIP_URL: https://raw.githubusercontent.com/aissociate/exmar/9b3b077e868d0cb279c84f17a7fd8002a680a899/deploy/exmar_front/dist/exmar.zip
+      ZIP_SHA256: 35501662a16a76a5994289c82b638552ea8b4121389b5b8af56dbd18024236d2
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
