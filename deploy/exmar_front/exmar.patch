@@ -118,7 +118,7 @@ index adecd8a..926f8db 100644
  
        window.open(data.publicUrl, '_blank');
 diff --git a/src/admin/components/ProtectedRoute.tsx b/src/admin/components/ProtectedRoute.tsx
-index 0892981..366c5a8 100644
+index 0892981..84fd434 100644
 --- a/src/admin/components/ProtectedRoute.tsx
 +++ b/src/admin/components/ProtectedRoute.tsx
 @@ -1,3 +1,48 @@
@@ -146,7 +146,7 @@ index 0892981..366c5a8 100644
 +          </div>
 +          <h1 className="text-xl font-bold text-gray-900 mb-2">Compte en attente de validation</h1>
 +          <p className="text-gray-600 mb-6">
-+            Votre compte ({user.email}) est créé. Un administrateur doit le valider avant que vous
++            Votre compte ({user.email}) n'a pas encore accès à Exmar. Un administrateur Exmar doit le valider avant que vous
 +            puissiez accéder aux dossiers.
 +          </p>
 +          <div className="flex gap-3 justify-center">
@@ -458,29 +458,28 @@ index 50e109c..515b287 100644
          },
          body: JSON.stringify({
 diff --git a/src/admin/pages/LoginPage.tsx b/src/admin/pages/LoginPage.tsx
-index c1ef383..49f98e1 100644
+index c1ef383..d54e24d 100644
 --- a/src/admin/pages/LoginPage.tsx
 +++ b/src/admin/pages/LoginPage.tsx
-@@ -1,52 +1,40 @@
+@@ -1,52 +1,33 @@
 -import { useState } from 'react';
 +import { useState, useEffect } from 'react';
  import { useNavigate } from 'react-router-dom';
--import { LogIn, Ship, AlertCircle } from 'lucide-react';
-+import { Mail, Ship, AlertCircle, CheckCircle } from 'lucide-react';
+ import { LogIn, Ship, AlertCircle } from 'lucide-react';
  import { supabase } from '../lib/supabase';
 +import { useAuth } from '../contexts/AuthContext';
  
 -const FIXED_PASSWORD = 'exmar974#';
 -
-+// Connexion sans mot de passe : un lien à usage unique est envoyé par e-mail.
-+// Le premier lien crée le compte, marqué app = exmar ; il doit ensuite être
-+// validé par un administrateur Exmar avant de donner accès aux données.
++// Connexion par e-mail et mot de passe personnels (comptes du projet Supabase partagé
++// avec le CRM Aissociate). Seuls les comptes présents et approuvés dans exmar.profiles
++// accèdent aux données ; aucun compte n'est créé depuis cette page.
  export function LoginPage() {
    const navigate = useNavigate();
 +  const { user } = useAuth();
    const [email, setEmail] = useState('');
    const [loading, setLoading] = useState(false);
-+  const [sent, setSent] = useState(false);
++  const [password, setPassword] = useState('');
    const [error, setError] = useState<string | null>(null);
 -  const [isRegistering, setIsRegistering] = useState(false);
 -
@@ -515,25 +514,20 @@ index c1ef383..49f98e1 100644
 -
      try {
 -      const { error } = await supabase.auth.signUp({
-+      const { error } = await supabase.auth.signInWithOtp({
-         email,
+-        email,
 -        password: FIXED_PASSWORD,
-+        options: {
-+          emailRedirectTo: `${window.location.origin}${import.meta.env.BASE_URL}admin/`,
-+          data: { app: 'exmar' },
-+        },
-       });
+-      });
 -
++      const { error } = await supabase.auth.signInWithPassword({ email, password });
        if (error) throw error;
 -      navigate('/');
-+      setSent(true);
      } catch (err: any) {
 -      setError(err.message || "Erreur d'inscription");
-+      setError(err.message || "Impossible d'envoyer le lien de connexion");
++      setError(err.message || "Identifiants incorrects");
      } finally {
        setLoading(false);
      }
-@@ -62,13 +50,9 @@ export function LoginPage() {
+@@ -62,13 +43,9 @@ export function LoginPage() {
              </div>
            </div>
  
@@ -545,11 +539,11 @@ index c1ef383..49f98e1 100644
 -            {isRegistering
 -              ? 'Entrez votre email pour créer un compte'
 -              : 'Entrez votre email pour vous connecter'}
-+            Entrez votre e-mail : nous vous envoyons un lien de connexion.
++            Connectez-vous avec votre e-mail et votre mot de passe.
            </p>
  
            {error && (
-@@ -78,59 +62,35 @@ export function LoginPage() {
+@@ -78,59 +55,34 @@ export function LoginPage() {
              </div>
            )}
  
@@ -569,14 +563,7 @@ index c1ef383..49f98e1 100644
 -                  autoFocus
 -                />
 -              </div>
-+          {sent ? (
-+            <div className="p-4 bg-green-50 border border-green-200 rounded-lg flex items-start">
-+              <CheckCircle className="w-5 h-5 text-green-600 mt-0.5 mr-3 flex-shrink-0" />
-+              <p className="text-sm text-green-800">
-+                Un lien de connexion a été envoyé à <strong>{email}</strong>. Ouvrez-le depuis cet
-+                appareil pour accéder à l'espace expert.
-+              </p>
-             </div>
+-            </div>
 -
 -            <button
 -              type="submit"
@@ -592,7 +579,34 @@ index c1ef383..49f98e1 100644
 -                </>
 -              )}
 -            </button>
--          </form>
++          <form onSubmit={handleSubmit}>
++              <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
++              <input
++                type="email"
++                value={email}
++                onChange={(e) => setEmail(e.target.value)}
++                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
++                placeholder="votre@email.com"
++                required
++                autoFocus
++              />
++              <label className="block text-sm font-medium text-gray-700 mb-2 mt-4">Mot de passe</label>
++              <input
++                type="password"
++                value={password}
++                onChange={(e) => setPassword(e.target.value)}
++                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
++                autoComplete="current-password"
++                required
++              />
++              <button
++                type="submit"
++                disabled={loading}
++                className="w-full mt-6 bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
++              >
++                {loading ? <span>Connexion...</span> : <><LogIn className="w-5 h-5 mr-2" />Se connecter</>}
++              </button>
+           </form>
 -
 -          <div className="mt-6 text-center">
 -            <button
@@ -613,27 +627,6 @@ index c1ef383..49f98e1 100644
 -              Tous les utilisateurs partagent le même mot de passe configuré par l'administrateur
 -            </p>
 -          </div>
-+          ) : (
-+            <form onSubmit={handleSubmit}>
-+              <label className="block text-sm font-medium text-gray-700 mb-2">Email</label>
-+              <input
-+                type="email"
-+                value={email}
-+                onChange={(e) => setEmail(e.target.value)}
-+                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-+                placeholder="votre@email.com"
-+                required
-+                autoFocus
-+              />
-+              <button
-+                type="submit"
-+                disabled={loading}
-+                className="w-full mt-6 bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
-+              >
-+                {loading ? <span>Envoi...</span> : <><Mail className="w-5 h-5 mr-2" />Recevoir le lien</>}
-+              </button>
-+            </form>
-+          )}
          </div>
  
          <p className="text-center text-sm text-gray-600 mt-6">
