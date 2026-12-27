@@ -43,3 +43,14 @@ Secrets des fonctions (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `RESEND_API_KEY`�
 - https://www.aissociate.re/exmar/ et https://www.aissociate.re/exmar/contact (rechargement direct : pas de 404)
 - https://www.aissociate.re/exmar/admin → page de connexion
 - `curl -sI https://www.aissociate.re/exmar/ | grep -i x-robots-tag` → `noindex, nofollow, noarchive`
+
+## Mise en ligne effective : VPS Hostinger (Docker + Traefik)
+
+aissociate.re est servi par des conteneurs sur le VPS `srv1679958`, derrière Traefik. Exmar y tourne
+comme projet Docker Manager `exmar` (`vps/docker-compose.yml`) : un nginx qui télécharge
+`dist/exmar.zip` depuis GitHub (URL figée par commit, empreinte SHA-256 vérifiée) et le sert sous
+`https://aissociate.re/exmar/` (routeur Traefik prioritaire sur ce seul chemin ; le reste du site est inchangé).
+
+Mise à jour : `./build.sh`, copier `out/exmar.zip` dans `dist/` (`git add -f`), pousser, reporter le
+nouveau commit et `sha256sum` dans `ZIP_URL` / `ZIP_SHA256` de `vps/docker-compose.yml`, pousser, puis
+redéployer le projet `exmar` (Docker Manager de hPanel, ou API `vps_docker_create` avec l'URL brute du fichier).
